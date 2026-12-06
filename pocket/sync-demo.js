@@ -14,20 +14,48 @@ async function syncKey(pid){
  const base=await crypto.subtle.importKey('raw',shared,'HKDF',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:enc.encode(pid),info:enc.encode('maya-demo-v1')},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
-async function demoSync(action){
- if(syncBusy||cloudBusy)return;syncBusy=true;cloudBusy=true;
- try{
- const pid=localStorage.getItem(PAIR_KEY);if(!pid)throw Error('Primero vincula el dispositivo');
- if(await cloudRPC('maya_pairing_status',{p_pairing_id:pid})!=='connected')throw Error('Vinculación no autorizada');
- const key=await syncKey(pid);if(!key){syncStatus('Clave preparada. Envía el censo desde Desktop.');return}
- if(action==='prepare'){syncStatus('Canal de prueba preparado');return}
- if(action==='read'){
- const rows=await cloudRPC('maya_sync_read',{p_pairing_id:pid});let found=false;
- for(const row of rows){const data=from64(row.encrypted_payload);const body=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:enc.encode(pid)},key,data.slice(12));const obj=JSON.parse(dec.decode(body));if(obj.type==='census'&&obj.patients?.length===1&&obj.patients[0].id==='sync-demo-1'&&obj.patients[0].Expediente==='SYNC-DEMO-001'){patients=obj.patients;index=0;query='';page='census';render();found=true}}
- syncStatus(found?'Censo ficticio recibido y descifrado':'Aún no hay censo nuevo');return
- }
- const nonce=crypto.getRandomValues(new Uint8Array(12));const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:enc.encode(pid)},key,enc.encode(JSON.stringify({type:'demo_reply',text:'Pocket recibió el censo ficticio'})));const data=new Uint8Array(12+cipher.byteLength);data.set(nonce);data.set(new Uint8Array(cipher),12);
- await cloudRPC('maya_sync_send',{p_pairing_id:pid,p_payload:to64(data)});syncStatus('Respuesta ficticia enviada cifrada');
+
+let lastSnapshot=null;
+async function withSync(fn,quiet=false){
+ if(syncBusy||cloudBusy){if(!quiet)syncStatus('Conexión ocupada. Intenta de nuevo.');return}
+ syncBusy=true;cloudBusy=true;
+ try{const pid=localStorage.getItem(PAIR_KEY);if(!pid){if(!quiet)syncStatus('Primero vincula Desktop');return}
+ if(await cloudRPC('maya_pairing_status',{p_pairing_id:pid})!=='connected'){syncStatus('Vinculación no autorizada');return}
+ const key=await syncKey(pid);if(!key){syncStatus('Canal preparado. Comparte el censo desde Desktop.');return}
+ await fn(pid,key)
  }catch(e){syncStatus('Error: '+e.message)}finally{cloudBusy=false;syncBusy=false}
 }
-document.addEventListener('DOMContentLoaded',()=>{for(const a of ['prepare','read','reply'])document.getElementById('sync-'+a).addEventListener('click',()=>demoSync(a))});
+async function pullPilot(quiet=false){
+ if(page==='edit'||document.hidden)return;
+ await withSync(async(pid,key)=>{
+ const rows=await cloudRPC('maya_sync_read',{p_pairing_id:pid});
+ let newest=null;
+ for(const row of rows.slice().reverse()){
+ const data=from64(row.encrypted_payload);
+ const obj=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:enc.encode(pid)},key,data.slice(12))));
+ if(obj.type==='pilot_snapshot'&&Array.isArray(obj.patients)&&obj.patients.length&&obj.census?.id){newest={row,obj};break}
+ }
+ if(!newest){syncStatus('Canal preparado. Esperando censo de Desktop.');return}
+ if(newest.row.id===lastSnapshot)return;
+ if(page==='edit')return;
+ const {obj,row}=newest;
+ const names=new Set(['Cama','Nombre','Expediente','Diagnóstico']);
+ const labels=new Map();
+ for(const p of obj.patients)for(const f of p.fields||[]){if(labels.has(f.id))continue;let t=String(f.title||'Campo');while(names.has(t))t+=' ·';names.add(t);labels.set(f.id,t)}
+ patients=obj.patients.map(p=>{const out={id:String(p.id),remotePatientId:String(p.patientId),censusId:String(obj.census.id),Cama:String(p.Cama||''),Nombre:String(p.Nombre||''),Expediente:String(p.Expediente||''),Diagnóstico:String(p['Diagnóstico']||''),tasks:(p.tasks||[]).map(t=>({id:t.id,text:String(t.text||''),done:!!t.done}))};for(const f of p.fields||[])out[labels.get(f.id)]=String(f.value??'');return out});
+ columns=[...names];index=0;query='';lastSnapshot=row.id;if(!quiet)page='census';render();
+ syncStatus('Censo recibido: '+obj.census.name+' · '+patients.length+' pacientes · '+new Date(row.created_at).toLocaleString());
+ },quiet)
+}
+async function sendPilotDraft(d){
+ if(!d?.remotePatientId||!d.censusId){syncStatus('Este borrador no pertenece a un censo sincronizado.');return}
+ if(d.photo&&!confirm('Por ahora solo se transmite texto y OCR revisado, no la imagen. ¿Enviar texto?'))return;
+ if(!Object.values(d.fields||{}).some(v=>String(v).trim())){syncStatus('No hay texto para enviar.');return}
+ await withSync(async(pid,key)=>{
+ const obj={type:'pilot_draft',memberId:d.patientId,patientId:d.remotePatientId,censusId:d.censusId,documentType:d.type,fields:d.fields};
+ const nonce=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:enc.encode(pid)},key,enc.encode(JSON.stringify(obj)));const data=new Uint8Array(12+cipher.byteLength);data.set(nonce);data.set(new Uint8Array(cipher),12);
+ if(data.length>149000)throw Error('Borrador demasiado grande');
+ await cloudRPC('maya_sync_send',{p_pairing_id:pid,p_payload:to64(data)});syncStatus('Borrador enviado para revisión en Desktop');
+ })
+}
+document.addEventListener('DOMContentLoaded',()=>{document.getElementById('sync-read').addEventListener('click',()=>pullPilot());setInterval(()=>{if(localStorage.getItem(PAIR_KEY))pullPilot(true)},12000);if(localStorage.getItem(PAIR_KEY))pullPilot(true)});
