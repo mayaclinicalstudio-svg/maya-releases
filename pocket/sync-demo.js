@@ -52,7 +52,7 @@ async function sendPilotDraft(d){
  if(d.photo&&!confirm('Por ahora solo se transmite texto y OCR revisado, no la imagen. ¿Enviar texto?'))return;
  if(!Object.values(d.fields||{}).some(v=>String(v).trim())){syncStatus('No hay texto para enviar.');return}
  await withSync(async(pid,key)=>{
- const obj={type:'pilot_draft',memberId:d.patientId,patientId:d.remotePatientId,censusId:d.censusId,documentType:d.type,fields:d.fields};
+ const obj={type:'pilot_draft',draftId:d.draftId||(d.draftId=crypto.randomUUID()),memberId:d.patientId,patientId:d.remotePatientId,censusId:d.censusId,documentType:d.type,fields:d.fields};
  const nonce=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce,additionalData:enc.encode(pid)},key,enc.encode(JSON.stringify(obj)));const data=new Uint8Array(12+cipher.byteLength);data.set(nonce);data.set(new Uint8Array(cipher),12);
  if(data.length>149000)throw Error('Borrador demasiado grande');
  await cloudRPC('maya_sync_send',{p_pairing_id:pid,p_payload:to64(data)});syncStatus('Borrador enviado para revisión en Desktop');d.sent=true;render();alert('Borrador enviado a Desktop para revisión.');
