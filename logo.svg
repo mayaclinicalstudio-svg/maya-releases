@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+<defs>
+  <linearGradient id="shell" x1="0" y1="0" x2="0.8" y2="1">
+    <stop offset="0%" stop-color="#FFFFFF"/>
+    <stop offset="50%" stop-color="#EDF4F8"/>
+    <stop offset="100%" stop-color="#9CB4C8"/>
+  </linearGradient>
+  <linearGradient id="visor" x1="0" y1="0" x2="0.3" y2="1">
+    <stop offset="0%" stop-color="#34566A"/>
+    <stop offset="100%" stop-color="#101E2C"/>
+  </linearGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#BDEEFF"/>
+    <stop offset="100%" stop-color="#559BC3"/>
+  </linearGradient>
+  <radialGradient id="shadow">
+    <stop offset="0%" stop-color="#7796A5" stop-opacity=".35"/>
+    <stop offset="100%" stop-color="#7796A5" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<g class="robot">
+<rect x="13" y="60" width="34" height="69" rx="17"
+ fill="url(#blue)" stroke="#7796A5"/>
+<rect x="193" y="60" width="34" height="69" rx="17"
+ fill="url(#blue)" stroke="#7796A5"/>
+<rect x="26" y="15" width="188" height="150" rx="68"
+ fill="url(#shell)" stroke="#A5BACB" stroke-width="1.5"/>
+<rect x="43" y="34" width="154" height="113" rx="49"
+ fill="url(#visor)"/>
+<path d="M65 48Q120 26 175 48" stroke="#FFFFFF"
+ opacity=".13" stroke-width="6" fill="none"
+ stroke-linecap="round"/>
+<g class="ojos">
+<circle cx="85" cy="87" r="15" fill="none"
+ stroke="#A3EDFF" stroke-width="7"/>
+<circle cx="155" cy="87" r="15" fill="none"
+ stroke="#A3EDFF" stroke-width="7"/>
+<circle cx="80" cy="82" r="4" fill="#FFFFFF"/>
+<circle cx="150" cy="82" r="4" fill="#FFFFFF"/>
+</g>
+<path d="M108 113Q120 125 132 113"
+ stroke="#A3EDFF" stroke-width="5"
+ fill="none" stroke-linecap="round"/>
+</g>
+</svg>
