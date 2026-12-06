@@ -1,5 +1,5 @@
-const CACHE='maya-pocket-demo-0100';
-const ASSETS=['./','./index.html','./app.js?v=0100','./editor.js?v=0100','./pairing.js?v=0100','./sync-demo.js?v=0100','./manifest.json','../logo.svg'];
+const CACHE='maya-pocket-demo-0111';
+const ASSETS=['./','./index.html','./app.js?v=0111','./editor.js?v=0111','./pairing.js?v=0111','./sync-demo.js?v=0111','./manifest.json','../logo.svg'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting()})()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('maya-pocket-')&&k!==CACHE)await caches.delete(k);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||!u.pathname.startsWith(new URL('./',self.location.href).pathname))return;e.respondWith((async()=>{try{const response=await fetch(e.request,{cache:'no-store'});if(response.ok)return response;throw Error('Unavailable')}catch{const c=await caches.open(CACHE);return (await c.match(e.request))||(e.request.mode==='navigate'&&await c.match('./index.html'))||Response.error()}})())});
